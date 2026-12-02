@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Control PT</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f3f4f6;background:#0b1220}
+*{box-sizing:border-box}body{margin:0;padding:18px;max-width:760px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin:8px 0 20px}.logo{background:#243247;border-radius:14px;padding:12px;font-size:24px}
+h1{font-size:24px;margin:0}small,.muted{color:#9ca3af}h2{font-size:18px;margin:0 0 12px}
+.panel{background:#151f2f;border:1px solid #2a374b;border-radius:18px;padding:16px;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#202c3f;border-radius:12px;padding:12px}.stat b{display:block;font-size:24px}
+form{display:grid;gap:10px}label{font-size:13px;color:#cbd5e1}input{width:100%;padding:12px;border-radius:10px;border:1px solid #3b4960;background:#0e1726;color:white;font:inherit;margin-top:5px}
+button{border:0;border-radius:11px;padding:12px 14px;font:600 14px system-ui;cursor:pointer;background:#e5e7eb;color:#111827}
+button.secondary{background:#26364c;color:#e5e7eb}button.whatsapp{background:#166534;color:white}button.danger{background:#4b2630;color:#fecdd3}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.client{border-top:1px solid #2a374b;padding:13px 0}.client:first-child{border-top:0}
+.client h3{margin:0 0 4px;font-size:16px}.client p{margin:4px 0;color:#9ca3af;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button{padding:9px 11px}
+.notice{padding:12px;border-radius:12px;background:#422f18;color:#fde68a;font-size:14px;margin-top:10px}
+@media(min-width:600px){form.grid{grid-template-columns:1fr 1fr}form.grid .full{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><div class="logo">🏋️</div><div><h1>Control PT</h1><small>Clientes · mensualidades · recordatorios</small></div></header>
+<section class="panel">
+ <div class="stats">
+  <div class="stat"><small>Clientes</small><b id="total">0</b></div>
+  <div class="stat"><small>Por vencer</small><b id="soon">0</b></div>
+  <div class="stat"><small>Vencidos</small><b id="overdue">0</b></div>
+ </div>
+ <div id="alert"></div>
+</section>
+<section class="panel">
+ <h2>Agregar cliente</h2>
+ <form id="form" class="grid">
+  <label>Nombre completo<input id="name" required placeholder="Nombre del cliente"></label>
+  <label>WhatsApp (con indicativo)<input id="phone" required inputmode="tel" placeholder="57 300 123 4567"></label>
+  <label>Valor mensual (COP)<input id="price" type="number" min="0" required placeholder="150000"></label>
+  <label>Fecha de vencimiento<input id="date" type="date" required></label>
+  <div class="full"><button type="submit">Guardar cliente</button></div>
+ </form>
+</section>
+<section class="panel">
+ <div class="row"><h2>Mis clientes</h2><button class="secondary" id="enable">Activar notificaciones</button></div>
+ <p class="muted" style="font-size:12px">Los datos se guardan en este navegador y en este dispositivo.</p>
+ <div id="list"></div>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='controlpt_clients_v1';
+let clients=JSON.parse(localStorage.getItem(KEY)||'[]');
+const today=()=>{let d=new Date();d.setHours(0,0,0,0);return d};
+const iso=d=>{let x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)};
+$('date').value=iso(today());
+const dateObj=s=>new Date(s+'T00:00:00');
+const daysUntil=s=>Math.round((dateObj(s)-today())/86400000);
+const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n||0));
+function cleanPhone(p){return p.replace(/\D/g,'');}
+function message(c){return `Hola ${c.name}, ¿cómo estás? Te recuerdo que tu mensualidad de entrenamiento vence mañana (${c.date}). El valor de la renovación es ${money(c.price)}. Puedes confirmarme cuando realices el pago. ¡Muchas gracias!`;}
+function save(){localStorage.setItem(KEY,JSON.stringify(clients));render();}
+function render(){
+ const soon=clients.filter(c=>daysUntil(c.date)===1).length;
+ const overdue=clients.filter(c=>daysUntil(c.date)<0).length;
+ $('total').textContent=clients.length;$('soon').textContent=soon;$('overdue').textContent=overdue;
+ $('alert').innerHTML=soon?`<div class="notice">🔔 Tienes ${soon} cliente(s) con mensualidad que vence mañana.</div>`:'';
+ $('list').innerHTML=clients.length?'':'<p class="muted">Todavía no has agregado clientes.</p>';
+ clients.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(c=>{
+  const d=daysUntil(c.date);let status=d===0?'Vence hoy':d===1?'Vence mañana':d<0?`Vencido hace ${Math.abs(d)} día(s)`:`Vence en ${d} día(s)`;
+  const el=document.createElement('div');el.className='client';
+  el.innerHTML=`<div class="row"><div><h3></h3><p></p><p></p></div><strong>${money(c.price)}</strong></div><div class="actions"><button class="whatsapp">Preparar WhatsApp</button><button class="secondary">Marcar pagado / renovar</button><button class="danger">Eliminar</button></div>`;
+  el.querySelector('h3').textContent=c.name;el.querySelectorAll('p')[0].textContent=c.phone;el.querySelectorAll('p')[1].textContent=status+' · '+c.date;
+  const buttons=el.querySelectorAll('button');
+  buttons[0].onclick=()=>{let phone=cleanPhone(c.phone);if(phone.length<10){alert('Revisa el número de WhatsApp e incluye el indicativo del país.');return;}window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message(c)),'_blank');};
+  buttons[1].onclick=()=>{let next=dateObj(c.date);if(daysUntil(c.date)>=0)next.setDate(next.getDate()+30);else next=today();c.date=iso(next);c.paidAt=iso(today());save();};
+  buttons[2].onclick=()=>{if(confirm('¿Eliminar a '+c.name+'?')){clients=clients.filter(x=>x.id!==c.id);save();}};
+  $('list').appendChild(el);
+ });
+}
+$('form').addEventListener('submit',e=>{e.preventDefault();clients.push({id:Date.now().toString(),name:$('name').value.trim(),phone:$('phone').value.trim(),price:Number($('price').value),date:$('date').value});$('form').reset();$('date').value=iso(today());save();});
+async function checkNotifications(){
+ if(!('Notification'in window)||Notification.permission!=='granted')return;
+ const due=clients.filter(c=>daysUntil(c.date)===1);
+ const sent=JSON.parse(localStorage.getItem('controlpt_notified')||'{}');
+ const key=iso(today());
+ if(sent[key])return;
+ if(due.length){new Notification('Control PT: mensualidad por vencer',{body:due.map(c=>c.name).join(', ')+' · vence mañana'});sent[key]=true;localStorage.setItem('controlpt_notified',JSON.stringify(sent));}
+}
+$('enable').onclick=async()=>{if(!('Notification'in window)){alert('Este navegador no admite notificaciones.');return;}let p=await Notification.requestPermission();if(p==='granted'){alert('Notificaciones habilitadas. Se comprobarán al abrir la aplicación.');checkNotifications();}else alert('No se habilitaron las notificaciones. Revisa los permisos del navegador.');};
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+render();checkNotifications();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNotifications();});
+</script>
+</body>
+</html>
